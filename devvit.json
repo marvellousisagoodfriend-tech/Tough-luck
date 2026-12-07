@@ -12,7 +12,7 @@
     "entrypoints": {
       "default": {
         "inline": true,
-        "entry": "splash.html"
+        "entry": "signup.html"
       },
       "game": {
         "entry": "game.html"

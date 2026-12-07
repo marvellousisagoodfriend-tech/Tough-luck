@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <link rel="stylesheet" type="text/css" href="signup.css" />
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, width=device-width, height=device-height, user-scalable=0"
+    />
+    <title>Tough Luck | Sign in</title>
+  </head>
+  <body class="app">
+    <main class="login-card">
+      <img
+        class="cover-art"
+        src="/tough-luck-cover.svg"
+        alt="A Sim manages the neighborhood market with a tablet."
+      />
+      <section class="login-content" aria-labelledby="login-title">
+        <p class="login-kicker">HEARTHLIGHT IS WAITING</p>
+        <h1 class="title" id="login-title">Sign in to Tough Luck</h1>
+        <p class="description">
+          Use your Reddit account to enter town and continue your story.
+        </p>
+        <p class="login-status" id="login-status" role="status" aria-live="polite">
+          Checking your Reddit sign-in…
+        </p>
+        <div class="login-actions">
+          <button class="primary-button" id="sign-in-button" type="button" hidden>
+            Sign in with Reddit
+          </button>
+          <button class="primary-button" id="start-button" type="button" hidden>
+            Continue to town
+          </button>
+          <button class="secondary-button" id="retry-auth" type="button" hidden>
+            I’ve signed in — check again
+          </button>
+        </div>
+        <p class="login-note">
+          Reddit handles sign-in. Tough Luck never asks for your Reddit password.
+        </p>
+      </section>
+    </main>
+    <footer class="footer">
+      <div class="docs-link" tabindex="0" id="docs-link">Docs</div>
+      <span class="divider">|</span>
+      <div class="docs-link" tabindex="0" id="playtest-link">Playtest</div>
+      <span class="divider">|</span>
+      <div class="docs-link" tabindex="0" id="discord-link">Discord</div>
+    </footer>
+    <script type="module" src="signup.ts" defer></script>
+  </body>
+</html>

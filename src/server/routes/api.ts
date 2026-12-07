@@ -38,6 +38,9 @@ api.get('/init', async (c) => {
       postId: postId,
       count: count ? parseInt(count) : 0,
       username: username ?? 'anonymous',
+      loginUrl: `https://www.reddit.com/login/?dest=${encodeURIComponent(
+        `/r/${context.subredditName}/comments/${postId}`
+      )}`,
     });
   } catch (error) {
     console.error(`API Init Error for post ${postId}:`, error);
