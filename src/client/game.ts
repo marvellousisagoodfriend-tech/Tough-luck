@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { navigateTo } from '@devvit/web/client';
+import { createFarm } from './farm';
 import {
   getHouseFacingRotation,
   getHouseWorldPosition,
@@ -31,6 +32,7 @@ import {
   TOWN_INVESTMENTS,
   TOWN_ITEMS,
   TOWN_JOBS,
+  GAME_DAY_LENGTH_MS,
   TOWN_PLACES,
   TOWN_TECH_COURSES,
   TECH_CLASS_REWARD,
@@ -189,6 +191,27 @@ type TownEnvironment = {
   streetlightMaterials: THREE.MeshBasicMaterial[];
   windowMaterials: THREE.MeshStandardMaterial[];
   nightLights: TownNightLight[];
+  trafficVehicles: TrafficVehicle[];
+  clouds: CloudVisual[];
+  birdFlocks: BirdFlock[];
+};
+
+type TrafficVehicle = {
+  root: THREE.Group;
+  direction: -1 | 1;
+  speed: number;
+};
+
+type CloudVisual = {
+  root: THREE.Group;
+  speed: number;
+  materials: THREE.MeshBasicMaterial[];
+};
+
+type BirdFlock = {
+  root: THREE.Group;
+  speed: number;
+  phase: number;
 };
 
 const docsLink = document.getElementById('docs-link');
@@ -365,7 +388,7 @@ const moon = new THREE.Mesh(
 );
 scene.add(moon);
 
-const dayLengthMilliseconds = 24 * 60 * 1000;
+const dayLengthMilliseconds = GAME_DAY_LENGTH_MS;
 const skyKeyframes: { hour: number; color: number }[] = [
   { hour: 0, color: 0x080d20 },
   { hour: 5, color: 0x111a31 },
@@ -753,9 +776,9 @@ function createTownEnvironment(): TownEnvironment {
     color: 0x6f915d,
     map: createGrassTexture(),
   });
-  const grass = new THREE.Mesh(new THREE.PlaneGeometry(300, 800), groundMaterial);
+  const grass = new THREE.Mesh(new THREE.PlaneGeometry(300, 900), groundMaterial);
   grass.rotation.x = -Math.PI / 2;
-  grass.position.set(0, -12.48, -358);
+  grass.position.set(0, -12.48, -390);
   grass.receiveShadow = true;
   scene.add(grass);
 
@@ -781,6 +804,9 @@ function createTownEnvironment(): TownEnvironment {
   const streetlightMaterials: THREE.MeshBasicMaterial[] = [];
   const windowMaterials: THREE.MeshStandardMaterial[] = [];
   const nightLights: TownNightLight[] = [];
+  const trafficVehicles: TrafficVehicle[] = [];
+  const clouds: CloudVisual[] = [];
+  const birdFlocks: BirdFlock[] = [];
 
   function addFlat(
     width: number,
@@ -842,6 +868,126 @@ function createTownEnvironment(): TownEnvironment {
     addFlat(0.16, 2.8, -0.22, z, -12.32, markingMaterial, 2);
     addFlat(0.16, 2.8, 0.22, z, -12.32, markingMaterial, 2);
   }
+
+  const tireMaterial = new THREE.MeshStandardMaterial({
+    color: 0x202426,
+    roughness: 0.94,
+  });
+  const windowMaterial = new THREE.MeshStandardMaterial({
+    color: 0x9cc8d0,
+    metalness: 0.15,
+    roughness: 0.3,
+  });
+  const headlightMaterial = new THREE.MeshBasicMaterial({ color: 0xffe6a3 });
+  const taillightMaterial = new THREE.MeshBasicMaterial({ color: 0xb7443c });
+
+  function createTrafficVehicle(
+    x: number,
+    streetZ: number,
+    direction: -1 | 1,
+    color: number,
+    speed: number,
+    isBus = false
+  ): void {
+    const root = new THREE.Group();
+    const length = isBus ? 7 : 3.8;
+    const width = isBus ? 2 : 1.8;
+    const bodyMaterial = new THREE.MeshStandardMaterial({
+      color,
+      roughness: 0.72,
+      metalness: 0.08,
+    });
+    const laneZ = streetZ + (direction === 1 ? -2.35 : 2.35);
+    root.position.set(x, -12.35, laneZ);
+    root.rotation.y = direction === 1 ? 0 : Math.PI;
+
+    function addVehiclePart(
+      geometry: THREE.BufferGeometry,
+      material: THREE.Material,
+      position: THREE.Vector3
+    ): THREE.Mesh {
+      const mesh = addAvatarMesh(root, geometry, material, position);
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      return mesh;
+    }
+
+    addVehiclePart(
+      new THREE.BoxGeometry(length, isBus ? 1.2 : 0.66, width),
+      bodyMaterial,
+      new THREE.Vector3(0, isBus ? 0.88 : 0.62, 0)
+    );
+    if (isBus) {
+      for (let index = 0; index < 5; index += 1) {
+        const xOffset = -2.35 + index * 1.15;
+        for (const side of [-1, 1]) {
+          addVehiclePart(
+            new THREE.BoxGeometry(0.82, 0.47, 0.035),
+            windowMaterial,
+            new THREE.Vector3(xOffset, 1.15, side * (width / 2 + 0.02))
+          );
+        }
+      }
+    } else {
+      addVehiclePart(
+        new THREE.BoxGeometry(1.8, 0.66, 1.38),
+        windowMaterial,
+        new THREE.Vector3(-0.12, 1.13, 0)
+      );
+    }
+
+    const wheelXs = isBus ? [-2.5, 2.5] : [-1.15, 1.15];
+    for (const wheelX of wheelXs) {
+      for (const side of [-1, 1]) {
+        const wheel = addVehiclePart(
+          new THREE.CylinderGeometry(0.3, 0.3, 0.16, 10),
+          tireMaterial,
+          new THREE.Vector3(wheelX, 0.3, side * (width / 2))
+        );
+        wheel.rotation.z = Math.PI / 2;
+      }
+    }
+    for (const side of [-1, 1]) {
+      addVehiclePart(
+        new THREE.BoxGeometry(0.12, 0.18, 0.28),
+        headlightMaterial,
+        new THREE.Vector3(length / 2 - 0.12, 0.66, side * 0.52)
+      );
+      addVehiclePart(
+        new THREE.BoxGeometry(0.12, 0.18, 0.28),
+        taillightMaterial,
+        new THREE.Vector3(-length / 2 + 0.12, 0.66, side * 0.52)
+      );
+    }
+
+    scene.add(root);
+    trafficVehicles.push({ root, direction, speed });
+  }
+
+  const trafficColors = [0x547f9d, 0xd5a64e, 0x7d9d69, 0x9d6d67, 0xeee7d6];
+  for (let row = 0; row < roadRows; row += 2) {
+    const streetZ = -8 - row * TOWN_ROW_SPACING;
+    const direction: -1 | 1 = row % 4 === 0 ? 1 : -1;
+    const color = trafficColors[(row / 2) % trafficColors.length] ?? 0x547f9d;
+    createTrafficVehicle(
+      direction === 1 ? -100 + row * 2 : 100 - row * 2,
+      streetZ,
+      direction,
+      color,
+      4.2 + (row % 3) * 0.6
+    );
+    if (row === 6 || row === 14) {
+      createTrafficVehicle(
+        direction === 1 ? 92 : -92,
+        streetZ,
+        direction === 1 ? -1 : 1,
+        0x5e8b78,
+        3.6,
+        true
+      );
+    }
+  }
+
   const trunkMaterial = new THREE.MeshStandardMaterial({
     color: 0x76513a,
     roughness: 1,
@@ -997,11 +1143,193 @@ function createTownEnvironment(): TownEnvironment {
   );
   scene.add(fountain);
 
-  return { groundMaterial, streetlightMaterials, windowMaterials, nightLights };
+  const stallWood = new THREE.MeshStandardMaterial({
+    color: 0x8c5939,
+    roughness: 0.92,
+  });
+  const stallCanopy = new THREE.MeshStandardMaterial({
+    color: 0xd8a856,
+    roughness: 0.9,
+  });
+  const benchMetal = new THREE.MeshStandardMaterial({
+    color: 0x46534c,
+    roughness: 0.86,
+  });
+  const produceMaterials = [
+    new THREE.MeshStandardMaterial({ color: 0x77a84f, roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ color: 0xd9923b, roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ color: 0xb85248, roughness: 0.9 }),
+  ];
+  const indexVendorColors = [0x668078, 0x9b6b57, 0x675f8e, 0x738a55];
+  let stallIndex = 0;
+
+  function addStreetProp(
+    parent: THREE.Group,
+    geometry: THREE.BufferGeometry,
+    material: THREE.Material,
+    position: THREE.Vector3
+  ): void {
+    const mesh = addAvatarMesh(parent, geometry, material, position);
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+  }
+
+  function createRoadsideStall(x: number, z: number, vendorColor: number): void {
+    const stall = new THREE.Group();
+    stall.position.set(x, -12.35, z);
+    addStreetProp(
+      stall,
+      new THREE.BoxGeometry(2.5, 0.18, 1.2),
+      stallWood,
+      new THREE.Vector3(0, 0.95, 0)
+    );
+    for (const supportX of [-1, 1]) {
+      for (const supportZ of [-0.42, 0.42]) {
+        addStreetProp(
+          stall,
+          new THREE.BoxGeometry(0.12, 0.9, 0.12),
+          stallWood,
+          new THREE.Vector3(supportX, 0.46, supportZ)
+        );
+      }
+    }
+    addStreetProp(
+      stall,
+      new THREE.BoxGeometry(2.8, 0.12, 1.6),
+      stallCanopy,
+      new THREE.Vector3(0, 2.25, 0)
+    );
+    for (let index = 0; index < 3; index += 1) {
+      const produceMaterial = produceMaterials[index];
+      if (!produceMaterial) continue;
+      addStreetProp(
+        stall,
+        new THREE.SphereGeometry(0.24, 8, 6),
+        produceMaterial,
+        new THREE.Vector3(-0.65 + index * 0.65, 1.2, 0)
+      );
+    }
+    const clothing = new THREE.MeshStandardMaterial({
+      color: vendorColor,
+      roughness: 0.9,
+    });
+    addStreetProp(
+      stall,
+      new THREE.BoxGeometry(0.52, 0.9, 0.34),
+      clothing,
+      new THREE.Vector3(0, 1.38, -1.05)
+    );
+    addStreetProp(
+      stall,
+      new THREE.SphereGeometry(0.28, 12, 10),
+      new THREE.MeshStandardMaterial({ color: 0x986c4c, roughness: 0.9 }),
+      new THREE.Vector3(0, 2.02, -1.05)
+    );
+    scene.add(stall);
+  }
+
+  function createVendorStall(x: number, z: number): void {
+    const vendorColor =
+      indexVendorColors[stallIndex % indexVendorColors.length] ?? 0x668078;
+    stallIndex += 1;
+    createRoadsideStall(x, z, vendorColor);
+  }
+
+  function createBench(x: number, z: number): void {
+    const bench = new THREE.Group();
+    bench.position.set(x, -12.35, z);
+    addStreetProp(
+      bench,
+      new THREE.BoxGeometry(2.2, 0.16, 0.54),
+      stallWood,
+      new THREE.Vector3(0, 0.72, 0)
+    );
+    addStreetProp(
+      bench,
+      new THREE.BoxGeometry(2.2, 0.7, 0.14),
+      stallWood,
+      new THREE.Vector3(0, 1.08, -0.22)
+    );
+    for (const supportX of [-0.82, 0.82]) {
+      addStreetProp(
+        bench,
+        new THREE.BoxGeometry(0.12, 0.66, 0.14),
+        benchMetal,
+        new THREE.Vector3(supportX, 0.34, 0)
+      );
+    }
+    scene.add(bench);
+  }
+
+  for (let row = 1; row < roadRows; row += 4) {
+    const streetZ = -8 - row * TOWN_ROW_SPACING;
+    const side = row % 8 === 1 ? 1 : -1;
+    createVendorStall(side * 13.5, streetZ + 3);
+    createBench(-side * 13.5, streetZ - 4.5);
+  }
+
+  const cloudGeometry = new THREE.SphereGeometry(1, 10, 7);
+  for (let row = 0; row < roadRows; row += 2) {
+    const streetZ = -8 - row * TOWN_ROW_SPACING;
+    const cloud = new THREE.Group();
+    cloud.position.set((row % 4) * 13 - 20, -1.6, streetZ - 55);
+    const material = new THREE.MeshBasicMaterial({
+      color: 0xf3f5ef,
+      transparent: true,
+      opacity: 0.58,
+      depthWrite: false,
+    });
+    const cloudPuffs = [
+      { x: -1.6, y: 0, scaleX: 1.7 },
+      { x: 0, y: 0.35, scaleX: 2.1 },
+      { x: 1.65, y: 0.05, scaleX: 1.5 },
+    ];
+    for (const { x, y, scaleX } of cloudPuffs) {
+      const puff = new THREE.Mesh(cloudGeometry, material);
+      puff.position.set(x, y, 0);
+      puff.scale.set(scaleX, 0.75, 0.72);
+      cloud.add(puff);
+    }
+    scene.add(cloud);
+    clouds.push({ root: cloud, speed: row % 4 === 0 ? 1.5 : -1.1, materials: [material] });
+  }
+
+  const birdMaterial = new THREE.LineBasicMaterial({
+    color: 0x3f4b4b,
+    transparent: true,
+    opacity: 0.9,
+  });
+  const birdGeometry = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(-0.45, 0, 0),
+    new THREE.Vector3(0, 0.28, 0),
+    new THREE.Vector3(0.45, 0, 0),
+  ]);
+  for (let row = 0; row < roadRows; row += 2) {
+    const streetZ = -8 - row * TOWN_ROW_SPACING;
+    const flock = new THREE.Group();
+    flock.position.set(row % 3 === 0 ? -22 : 24, -6.5, streetZ - 28);
+    for (let bird = 0; bird < 4; bird += 1) {
+      const visual = new THREE.Line(birdGeometry, birdMaterial);
+      visual.position.set(bird * 1.2, (bird % 2) * 0.45, 0);
+      flock.add(visual);
+    }
+    scene.add(flock);
+    birdFlocks.push({ root: flock, speed: row % 4 === 0 ? 2.3 : -1.8, phase: row });
+  }
+
+  return {
+    groundMaterial,
+    streetlightMaterials,
+    windowMaterials,
+    nightLights,
+    trafficVehicles,
+    clouds,
+    birdFlocks,
+  };
 }
 
 const townEnvironment = createTownEnvironment();
-const daytimeGrassColor = new THREE.Color(0x6f915d);
+const daytimeGrassColor = new THREE.Color(0x5b9b45);
 const nighttimeGrassColor = new THREE.Color(0x263936);
 const daytimeLampColor = new THREE.Color(0x504839);
 const nighttimeLampColor = new THREE.Color(0xffd995);
@@ -1622,6 +1950,42 @@ function furnishTownPlace(
     return;
   }
 
+  if (place.id === 'town-church') {
+    for (const z of [-0.75, 0.05, 0.85]) {
+      for (const x of [-1.05, 1.05]) {
+        addInteriorSeat(root, x, z, materials.wood, materials.metal);
+      }
+    }
+    addInteriorTable(root, 0, -1.25, 1.5, 0.45, materials);
+    addAvatarMesh(
+      root,
+      new THREE.BoxGeometry(0.16, 1.1, 0.12),
+      materials.wood,
+      new THREE.Vector3(0, 2.05, -1.72)
+    );
+    addAvatarMesh(
+      root,
+      new THREE.BoxGeometry(0.68, 0.16, 0.12),
+      materials.wood,
+      new THREE.Vector3(0, 2.25, -1.72)
+    );
+    return;
+  }
+
+  if (place.id === 'town-bus-station') {
+    addInteriorCounter(root, materials);
+    addAvatarMesh(
+      root,
+      new THREE.BoxGeometry(1.8, 0.9, 0.12),
+      materials.screen,
+      new THREE.Vector3(0, 2.15, -1.72)
+    );
+    for (const x of [-1.45, 1.45]) {
+      addInteriorSeat(root, x, 0.7, materials.wood, materials.metal);
+    }
+    return;
+  }
+
   if (place.category === 'community' && place.id === 'civic-stadium') {
     for (const z of [-1.1, -0.4, 0.3]) {
       addAvatarMesh(
@@ -1906,6 +2270,11 @@ for (const place of TOWN_PLACES) {
   const visual = createTownPlace(place);
   townPlaceVisuals.set(place.id, visual);
 }
+
+const farmPlace = TOWN_PLACES.find((place) => place.id === 'hearthlight-farm');
+if (!farmPlace) throw new Error('The farm destination is missing from the town map.');
+const farmScene = createFarm(farmPlace.x, farmPlace.z);
+scene.add(farmScene.root);
 
 function createAvatar(
   username: string,
@@ -3771,6 +4140,28 @@ function updateNearbyNightLights(nightLevel: number): void {
   }
 }
 
+function updateTownAmbience(deltaSeconds: number): void {
+  for (const vehicle of townEnvironment.trafficVehicles) {
+    vehicle.root.position.x += vehicle.direction * vehicle.speed * deltaSeconds;
+    if (vehicle.root.position.x > 124) vehicle.root.position.x = -124;
+    if (vehicle.root.position.x < -124) vehicle.root.position.x = 124;
+  }
+
+  for (const cloud of townEnvironment.clouds) {
+    cloud.root.position.x += cloud.speed * deltaSeconds;
+    if (cloud.root.position.x > 140) cloud.root.position.x = -140;
+    if (cloud.root.position.x < -140) cloud.root.position.x = 140;
+  }
+
+  const elapsedSeconds = performance.now() / 1000;
+  for (const flock of townEnvironment.birdFlocks) {
+    flock.root.position.x += flock.speed * deltaSeconds;
+    if (flock.root.position.x > 132) flock.root.position.x = -132;
+    if (flock.root.position.x < -132) flock.root.position.x = 132;
+    flock.root.position.y = -6.5 + Math.sin(elapsedSeconds + flock.phase) * 0.22;
+  }
+}
+
 function updateWorld(): void {
   const cycleProgress = (Date.now() % dayLengthMilliseconds) / dayLengthMilliseconds;
   const gameMinutes = cycleProgress * 1440;
@@ -3801,6 +4192,11 @@ function updateWorld(): void {
   townEnvironment.groundMaterial.color
     .copy(daytimeGrassColor)
     .lerp(nighttimeGrassColor, nightLevel);
+  for (const cloud of townEnvironment.clouds) {
+    for (const material of cloud.materials) {
+      material.opacity = 0.58 * (1 - nightLevel * 0.72);
+    }
+  }
   for (const material of townEnvironment.streetlightMaterials) {
     material.color
       .copy(daytimeLampColor)
@@ -3831,6 +4227,8 @@ function animate(): void {
   requestAnimationFrame(animate);
   const deltaSeconds = Math.min(frameClock.getDelta(), 0.05);
   updateWorld();
+  updateTownAmbience(deltaSeconds);
+  farmScene.update(deltaSeconds);
   updateLocalMovement(deltaSeconds);
   updateEnterBuildingButton();
   updateAvatars(deltaSeconds);

@@ -33,7 +33,7 @@ export type TownPlace = {
 
 export const TOWN_ROW_SPACING = 40;
 export const TOWN_WORLD_X_LIMIT = 110;
-export const TOWN_WORLD_Z_MIN = -750;
+export const TOWN_WORLD_Z_MIN = -840;
 export const TOWN_WORLD_Z_MAX = 12;
 export const TOWN_ROAD_WIDTH = 14;
 export const TOWN_MAIN_ROAD_WIDTH = 14;
@@ -104,6 +104,9 @@ const TOWN_PLACE_SEEDS: TownPlace[] = [
   { id: 'southside-construction', name: 'Southside Homes Construction Site', category: 'construction', description: 'Build new homes and public spaces for the growing community.', x: 23, z: -86, color: 0xd19a4f, height: 10, footprintScale: 1.7 },
   { id: 'fresh-market', name: 'Harvest Fresh Market', category: 'fresh-market', description: 'Pick up fresh produce, bread, and pantry essentials for your home.', x: -23, z: -92, color: 0x83a75a, height: 5, footprintScale: 1.5 },
   { id: 'hearthlight-mall', name: 'Hearthlight Shopping Mall', category: 'shopping-mall', description: 'Browse clothing and useful home goods at the town shopping mall.', x: 23, z: -92, color: 0x8c79a9, height: 8, footprintScale: 1.8 },
+  { id: 'town-church', name: 'Hearthlight Community Church', category: 'community', description: 'A quiet place for community gatherings and reflection.', x: -23, z: -98, color: 0xd4c59c, height: 7, footprintScale: 1.35 },
+  { id: 'town-bus-station', name: 'Hearthlight Bus Station', category: 'community', description: 'Catch a bus and meet neighbors at the town transit hub.', x: 23, z: -98, color: 0x69869b, height: 5, footprintScale: 1.4 },
+  { id: 'hearthlight-farm', name: 'Hearthlight Farm', category: 'community', description: 'Visit the farmyard and meet its animals.', x: -23, z: -104, color: 0x9b6242, height: 5, footprintScale: 1.25 },
 ];
 
 export const TOWN_PLACES: TownPlace[] = TOWN_PLACE_SEEDS.map((place, index) => ({
@@ -422,7 +425,7 @@ export const TOWN_INVESTMENTS: TownInvestment[] = [
   { id: 'tech-incubator', name: 'Tech Incubator Fund', minimum: 250_000, returnPercent: 16, description: 'Virtual-only game investment; matures after 30 game days.' },
 ];
 
-export const GAME_DAY_LENGTH_MS = 24 * 60 * 1000;
+export const GAME_DAY_LENGTH_MS = 48 * 60 * 1000;
 export const INVESTMENT_TERM_GAME_DAYS = 30;
 
 export type TownInvestmentHolding = {

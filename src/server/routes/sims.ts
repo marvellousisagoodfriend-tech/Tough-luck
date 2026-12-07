@@ -13,6 +13,7 @@ import {
   type SimWallet,
 } from '../../shared/sims';
 import {
+  GAME_DAY_LENGTH_MS,
   TOWN_PLACES,
   TOWN_WORLD_X_LIMIT,
   TOWN_WORLD_Z_MAX,
@@ -29,7 +30,6 @@ type ErrorResponse = {
 const PRESENCE_WINDOW_MS = 20_000;
 const MAX_VISIBLE_PLAYERS = 24;
 const HOUSE_STYLE_COUNT = 5;
-const GAME_DAY_LENGTH_MS = 24 * 60 * 1000;
 const GAME_DAYS_PER_MONTH = 30;
 const DAILY_KID_ALLOWANCE = 1_000;
 const MONTHLY_KID_ALLOWANCE = 100_000;

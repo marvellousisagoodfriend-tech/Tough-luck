@@ -106,6 +106,20 @@ test('city destinations are spread out within the expanded town bounds', () => {
   );
 });
 
+test('town includes dedicated church and public transit destinations', () => {
+  const church = TOWN_PLACES.find((place) => place.id === 'town-church');
+  const busStation = TOWN_PLACES.find(
+    (place) => place.id === 'town-bus-station'
+  );
+
+  assert.ok(church);
+  assert.ok(busStation);
+  assert.equal(church.category, 'community');
+  assert.equal(busStation.category, 'community');
+  assert.ok(church.z >= TOWN_WORLD_Z_MIN);
+  assert.ok(busStation.z >= TOWN_WORLD_Z_MIN);
+});
+
 test('the grand event center has an enlarged collision footprint', () => {
   const eventCenter = TOWN_PLACES.find((place) => place.id === 'tech-arena');
   assert.ok(eventCenter);
