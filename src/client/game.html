@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <link rel="stylesheet" type="text/css" href="game.css" />
+    <meta charset="UTF-8" />
+    <title>Tough Luck</title>
+    <meta
+      name="viewport"
+      content="initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, width=device-width, height=device-height, user-scalable=0"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="full-screen" content="yes" />
+    <meta name="x5-fullscreen" content="true" />
+    <meta name="360-fullscreen" content="true" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  </head>
+  <body>
+    <canvas id="bg"></canvas>
+    <aside class="game-clock" aria-label="In-game time">
+      <span>WORLD TIME</span>
+      <time id="game-clock">6:00 AM</time>
+    </aside>
+    <aside class="wallet-status" aria-label="Your game currency">
+      <span class="wallet-kicker">YOUR WALLET</span>
+      <strong id="wallet-balance">Loading balance…</strong>
+      <span id="wallet-allowance">Choose a role to get started</span>
+    </aside>
+    <aside class="sim-status" id="sim-status" role="status" aria-live="polite">
+      Joining town…
+    </aside>
+    <aside class="house-status" id="house-status" role="status" aria-live="polite">
+      Assigning your home…
+    </aside>
+    <aside class="role-status" id="role-status" hidden>
+      <span id="role-name"></span>
+    </aside>
+    <aside class="interior-status" id="interior-status" role="status" hidden></aside>
+    <section
+      class="role-selection"
+      id="role-selection"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="role-title"
+    >
+      <div class="role-picker">
+        <p class="role-kicker">WELCOME TO YOUR TOWN</p>
+        <h2 id="role-title">Choose your role</h2>
+        <p class="role-intro">Pick who you want to be before you start playing.</p>
+        <div class="role-options">
+          <button class="role-option" type="button" data-role="policeman" disabled>
+            <span class="role-icon" aria-hidden="true">🛡️</span>
+            <strong>Policeman</strong>
+            <span>Law and order · Starts with $5,000,000</span>
+          </button>
+          <button class="role-option" type="button" data-role="criminal" disabled>
+            <span class="role-icon" aria-hidden="true">🕶️</span>
+            <strong>Criminal</strong>
+            <span>Rule-bending path · Starts with $2,000,000</span>
+          </button>
+          <button class="role-option" type="button" data-role="entrepreneur" disabled>
+            <span class="role-icon" aria-hidden="true">🏪</span>
+            <strong>Entrepreneur</strong>
+            <span>Business-minded · Starts with $10,000,000</span>
+          </button>
+          <button class="role-option" type="button" data-role="kid" disabled>
+            <span class="role-icon" aria-hidden="true">🧸</span>
+            <strong>Kid</strong>
+            <span>Young explorer · Starts with $100,000</span>
+          </button>
+        </div>
+        <p class="role-message" id="role-message" role="status" aria-live="polite">
+          Loading your game profile…
+        </p>
+        <p class="role-footnote">
+          Kids also get $1,000 each game day and $100,000 every 30 game days.
+          Other roles have no automatic allowance.
+        </p>
+      </div>
+    </section>
+    <button class="watch-sunset" id="watch-sunset" type="button" hidden>
+      Watch sunset
+    </button>
+    <button class="town-toggle" id="town-toggle" type="button" aria-expanded="false">
+      Town
+    </button>
+    <button
+      class="enter-building"
+      id="enter-building"
+      type="button"
+      aria-label="Enter this building"
+      hidden
+    >
+      Enter this building
+    </button>
+    <div
+      class="sim-controls"
+      id="movement-joystick"
+      role="group"
+      aria-label="Analog movement joystick"
+    >
+      <div class="sim-joystick-thumb" aria-hidden="true"></div>
+    </div>
+    <div class="overlay">
+      <h1 class="title" id="title"></h1>
+      <p class="description">Build your life in town, one task at a time.</p>
+      <footer class="footer">
+        <div class="docs-link" tabindex="0" id="docs-link">Docs</div>
+        <span class="divider">|</span>
+        <div class="docs-link" tabindex="0" id="playtest-link">Playtest</div>
+        <span class="divider">|</span>
+        <div class="docs-link" tabindex="0" id="discord-link">Discord</div>
+      </footer>
+    </div>
+    <section
+        class="town-panel"
+        id="town-panel"
+        role="dialog"
+        aria-modal="false"
+        aria-label="Town directory and services"
+        hidden
+    >
+        <header class="town-header">
+          <div>
+            <p class="town-kicker">HEARTHLIGHT</p>
+            <h2>Town &amp; opportunities</h2>
+          </div>
+          <button id="town-close" type="button" aria-label="Close town directory">×</button>
+        </header>
+        <p class="town-status" id="town-status" role="status" aria-live="polite">
+          Choose a place to visit.
+        </p>
+        <nav class="town-tabs" aria-label="Town views">
+          <button
+            class="town-tab"
+            id="town-places-tab"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            aria-controls="town-layout"
+          >
+            Places
+          </button>
+          <button
+            class="town-tab"
+            id="town-map-tab"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="town-map"
+          >
+            City map
+          </button>
+          <button
+            class="town-tab"
+            id="town-tasks-tab"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="town-tasks"
+          >
+            Town tasks
+          </button>
+        </nav>
+        <div class="town-layout" id="town-layout" role="tabpanel">
+          <nav class="town-directory" id="town-directory" aria-label="Town places"></nav>
+          <div class="town-detail" id="town-detail">
+            <h3>Explore Hearthlight</h3>
+            <p>Select a destination to see its services and activities.</p>
+          </div>
+        </div>
+        <section class="town-map" id="town-map" role="tabpanel" hidden>
+          <svg
+            class="city-map"
+            id="city-map"
+            viewBox="0 0 800 1250"
+            role="img"
+            aria-labelledby="city-map-title city-map-description"
+          >
+            <title id="city-map-title">Hearthlight city map</title>
+            <desc id="city-map-description">
+              All city destinations, roads, and your current Sim location.
+            </desc>
+          </svg>
+          <div class="map-legend">
+            <span><i class="map-legend-sim"></i>Your Sim</span>
+            <span><i class="map-legend-place"></i>City destination</span>
+            <span>Tap a place marker to open its details.</span>
+          </div>
+        </section>
+        <section class="town-tasks" id="town-tasks" role="tabpanel" hidden>
+          <h3 id="town-tasks-title">Today's Town Tasks</h3>
+          <div class="town-task-list" id="town-task-list"></div>
+        </section>
+        <p class="town-disclaimer">
+          Game dollars and investments are fictional and have no real-world value.
+          Justice activities are non-lethal and focus on fair hearings and rehabilitation.
+        </p>
+    </section>
+    <button
+      class="phone-toggle"
+      id="phone-toggle"
+      type="button"
+      aria-label="Open in-game phone"
+      aria-expanded="false"
+      aria-controls="phone-panel"
+    >
+      <span aria-hidden="true">☎</span>
+      <span class="phone-toggle-label">Phone</span>
+    </button>
+    <section
+      class="phone-panel"
+      id="phone-panel"
+      aria-label="In-game phone"
+      hidden
+    >
+      <header class="phone-header">
+        <div>
+          <p class="phone-kicker">YOUR TOWN</p>
+          <h2>Phone</h2>
+        </div>
+        <button class="phone-close" id="phone-close" type="button" aria-label="Close phone">
+          ×
+        </button>
+      </header>
+      <nav class="phone-tabs" aria-label="Phone apps">
+        <button type="button" data-phone-view="post">Town chat</button>
+        <button type="button" data-phone-view="friends">Friends</button>
+        <button type="button" data-phone-view="groups">Group rooms</button>
+      </nav>
+      <p class="phone-status" id="phone-status" role="status" aria-live="polite"></p>
+      <div class="phone-content" id="phone-content"></div>
+    </section>
+    <script type="module" src="game.ts" defer></script>
+    <script type="module" src="phone.ts" defer></script>
+  </body>
+</html>

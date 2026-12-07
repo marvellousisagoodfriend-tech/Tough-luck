@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="dawn" x2="0" y2="1">
+      <stop stop-color="#83c7bd"/>
+      <stop offset="1" stop-color="#e7c68c"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#dawn)"/>
+  <circle cx="842" cy="204" r="76" fill="#fff0b4"/>
+  <path d="M0 435 135 355l101 72 106-121 128 126 105-88 129 104 111-132 209 119v281H0Z" fill="#477a73"/>
+  <path d="M80 489h864v345H80z" fill="#f2e4c5"/>
+  <path d="M80 489h864v82H80z" fill="#d97752"/>
+  <path d="M126 571h772v263H126z" fill="#fff4dd"/>
+  <g fill="#edb956">
+    <rect x="169" y="608" width="34" height="52" rx="6"/><rect x="224" y="608" width="34" height="52" rx="6"/>
+    <rect x="783" y="608" width="34" height="52" rx="6"/><rect x="838" y="608" width="34" height="52" rx="6"/>
+  </g>
+  <text x="72" y="112" fill="#fff6dc" font-family="Arial,sans-serif" font-size="68" font-weight="800" letter-spacing="2">TOUGH LUCK</text>
+  <text x="76" y="157" fill="#245957" font-family="Arial,sans-serif" font-size="22" font-weight="700" letter-spacing="4">BUILD YOUR LIFE IN TOWN</text>
+  <path d="M309 555c0-107 57-177 155-177s155 70 155 177v170H309Z" fill="#c87952"/>
+  <path d="M303 468c16-94 72-135 163-135 81 0 132 42 151 126-40-26-74-28-105-14-55 24-105 11-134-17-20 23-43 35-75 40Z" fill="#48353a"/>
+  <ellipse cx="418" cy="472" rx="9" ry="13" fill="#29383a"/><ellipse cx="521" cy="472" rx="9" ry="13" fill="#29383a"/>
+  <path d="M431 516q37 28 76 0" fill="none" stroke="#914f43" stroke-width="9" stroke-linecap="round"/>
+  <path d="M254 741c12-108 80-160 210-160s198 52 210 160l-47 99H301Z" fill="#39978a"/>
+  <path d="M365 678 286 749m209-71 89 72" fill="none" stroke="#c87952" stroke-width="42" stroke-linecap="round"/>
+  <rect x="594" y="614" width="164" height="132" rx="14" fill="#365e62" stroke="#f5d894" stroke-width="8"/>
+  <path d="M621 650h95m-95 27h112m-112 27h72" stroke="#a9ddc9" stroke-width="9" stroke-linecap="round"/>
+  <path d="M190 854h644v38H190z" fill="#b87b4c"/>
+  <g>
+    <path d="M183 758h121v84H183z" fill="#74a55a"/>
+    <circle cx="207" cy="750" r="24" fill="#eab746"/><circle cx="251" cy="747" r="27" fill="#d86d4f"/><circle cx="283" cy="754" r="22" fill="#efcf64"/>
+    <path d="M721 777h127v65H721z" fill="#8e6d4a"/>
+    <circle cx="750" cy="767" r="24" fill="#c65f4c"/><circle cx="797" cy="765" r="25" fill="#e5b34d"/>
+  </g>
+</svg>

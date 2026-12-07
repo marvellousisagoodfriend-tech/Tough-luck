@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="room" x2="0" y2="1">
+      <stop stop-color="#49385f"/>
+      <stop offset="1" stop-color="#d47a65"/>
+    </linearGradient>
+    <linearGradient id="laptop" x2="0" y2="1">
+      <stop stop-color="#9be5d2"/>
+      <stop offset="1" stop-color="#4f9c9b"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#room)"/>
+  <circle cx="840" cy="220" r="92" fill="#ffc47d" opacity=".9"/>
+  <path d="M0 504 146 386l112 94 145-174 126 191 122-117 130 137 124-157 119 141v310H0Z" fill="#483958"/>
+  <g fill="#f3c886">
+    <rect x="86" y="426" width="28" height="42" rx="4"/><rect x="132" y="390" width="28" height="42" rx="4"/>
+    <rect x="390" y="356" width="28" height="42" rx="4"/><rect x="436" y="394" width="28" height="42" rx="4"/>
+    <rect x="724" y="410" width="28" height="42" rx="4"/><rect x="872" y="371" width="28" height="42" rx="4"/>
+  </g>
+  <text x="72" y="105" fill="#fff0d6" font-family="Arial,sans-serif" font-size="68" font-weight="800" letter-spacing="2">TOUGH LUCK</text>
+  <text x="76" y="151" fill="#f7d1a2" font-family="Arial,sans-serif" font-size="22" font-weight="700" letter-spacing="4">BETTER TOGETHER</text>
+  <rect x="106" y="745" width="812" height="45" rx="12" fill="#b96c57"/>
+  <path d="M164 790h58v151h-58zm638 0h58v151h-58z" fill="#884e4d"/>
+  <path d="M240 563c0-84 47-143 124-143s124 59 124 143v132H240Z" fill="#e9a47d"/>
+  <path d="M238 503c10-82 56-125 128-125 70 0 115 41 126 118-38-22-61-22-87-12-45 18-88 12-112-10-13 18-31 28-55 29Z" fill="#302b3e"/>
+  <ellipse cx="333" cy="508" rx="8" ry="12" fill="#29343c"/><ellipse cx="410" cy="508" rx="8" ry="12" fill="#29343c"/>
+  <path d="M345 545q27 21 54 0" fill="none" stroke="#9c5e58" stroke-width="8" stroke-linecap="round"/>
+  <path d="M184 745c9-89 66-131 180-131s171 42 180 131Z" fill="#63b5a2"/>
+  <path d="M770 560c0-78 42-132 111-132s111 54 111 132v130H770Z" fill="#9e684e"/>
+  <path d="M767 502c8-77 49-117 114-117 63 0 103 38 114 111-30-19-61-23-90-11-46 18-78 11-104-9-9 15-20 23-34 26Z" fill="#4a2d37"/>
+  <ellipse cx="851" cy="505" rx="7" ry="11" fill="#29343c"/><ellipse cx="919" cy="505" rx="7" ry="11" fill="#29343c"/>
+  <path d="M737 744c8-86 58-126 155-126s147 40 155 126Z" fill="#e4a95c"/>
+  <rect x="384" y="595" width="265" height="174" rx="14" fill="url(#laptop)" stroke="#f4e3bd" stroke-width="9"/>
+  <path d="M356 772h323l35 33H322Z" fill="#d9c8a9"/>
+  <path d="M414 635h154m-154 32h205m-205 32h126" stroke="#f4f1d8" stroke-width="11" stroke-linecap="round"/>
+  <path d="M456 578 390 638m194-62 62 61" fill="none" stroke="#e9a47d" stroke-width="30" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#172b3b"/>
+      <stop offset="1" stop-color="#356b67"/>
+    </linearGradient>
+    <linearGradient id="screen" x2="0" y2="1">
+      <stop stop-color="#83ddd0"/>
+      <stop offset="1" stop-color="#347c81"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#sky)"/>
+  <circle cx="832" cy="228" r="70" fill="#ffd27b"/>
+  <path d="M0 450 140 360l90 68 116-148 124 169 99-92 112 112 110-174 233 166v353H0Z" fill="#203849"/>
+  <g fill="#f3bf6b" opacity=".8">
+    <path d="M90 424h22v34H90zm42-28h22v34h-22zm202-69h22v34h-22zm-43 54h22v34h-22zm302 80h22v34h-22zm210-76h22v34h-22zm45-40h22v34h-22z"/>
+  </g>
+  <text x="72" y="106" fill="#fff1d2" font-family="Arial,sans-serif" font-size="68" font-weight="800" letter-spacing="2">TOUGH LUCK</text>
+  <text x="76" y="150" fill="#b9e8d2" font-family="Arial,sans-serif" font-size="22" font-weight="700" letter-spacing="4">MAKE YOUR OWN WAY</text>
+  <rect x="118" y="560" width="788" height="42" rx="8" fill="#bf8050"/>
+  <path d="M168 602h54v232h-54zm628 0h54v232h-54z" fill="#96613f"/>
+  <path d="M308 542c0-119 62-205 169-205s169 86 169 205v130H308Z" fill="#e69a72"/>
+  <path d="M305 434c17-105 74-151 171-151 89 0 147 49 169 143-43-30-83-37-117-25-64 22-109 13-145-12-20 27-44 42-78 45Z" fill="#382a32"/>
+  <ellipse cx="433" cy="426" rx="9" ry="14" fill="#26353b"/>
+  <ellipse cx="548" cy="426" rx="9" ry="14" fill="#26353b"/>
+  <path d="M450 472q42 34 83 0" fill="none" stroke="#985d53" stroke-width="10" stroke-linecap="round"/>
+  <path d="M258 754c15-112 82-166 219-166s204 54 219 166l-52 90H310Z" fill="#49a89c"/>
+  <path d="M347 684 240 803m260-119 112 119" fill="none" stroke="#e69a72" stroke-width="50" stroke-linecap="round"/>
+  <rect x="606" y="452" width="210" height="146" rx="12" fill="url(#screen)" stroke="#d7f0dd" stroke-width="8"/>
+  <path d="M634 490h128m-128 29h164m-164 29h96" stroke="#e8f7d8" stroke-width="10" stroke-linecap="round"/>
+  <path d="M105 850h814v48H105z" fill="#bc8052"/>
+</svg>
