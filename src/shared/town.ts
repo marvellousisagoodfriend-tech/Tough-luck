@@ -42,6 +42,25 @@ export const TOWN_BUILDING_HALF_WIDTH = 3.1;
 export const TOWN_BUILDING_HALF_DEPTH = 2.4;
 export const SIM_COLLISION_RADIUS = 0.7;
 
+export type TownVehicleFootprint = {
+  x: number;
+  z: number;
+  length: number;
+  width: number;
+};
+
+export function isTownVehicleBlocked(
+  x: number,
+  z: number,
+  vehicles: readonly TownVehicleFootprint[]
+): boolean {
+  return vehicles.some(
+    (vehicle) =>
+      Math.hypot(x - vehicle.x, z - vehicle.z) <=
+      Math.max(vehicle.length, vehicle.width) / 2 + SIM_COLLISION_RADIUS
+  );
+}
+
 export type TownItem = {
   id: string;
   name: string;

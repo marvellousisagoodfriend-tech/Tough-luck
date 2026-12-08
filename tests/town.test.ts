@@ -18,6 +18,7 @@ import {
   isTownBuildingBlocked,
   isTownItemRepeatable,
   isTownPlaceAccessiblePosition,
+  isTownVehicleBlocked,
   isTownPlaceInteriorPosition,
 } from '../src/shared/town.ts';
 import {
@@ -36,6 +37,14 @@ test('town building footprints block Sims', () => {
 
 test('building collision clearance leaves the central street open', () => {
   assert.equal(isTownBuildingBlocked(0, -3), false);
+});
+
+test('vehicle collision clearance blocks cars but leaves a safe gap', () => {
+  const car = { x: 0, z: 0, length: 3.8, width: 1.8 };
+
+  assert.equal(isTownVehicleBlocked(0, 0, [car]), true);
+  assert.equal(isTownVehicleBlocked(2.5, 0, [car]), true);
+  assert.equal(isTownVehicleBlocked(2.61, 0, [car]), false);
 });
 
 test('Sims can walk outside the building collision boundary', () => {

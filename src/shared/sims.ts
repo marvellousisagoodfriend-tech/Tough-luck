@@ -64,6 +64,21 @@ export type SimPosition = {
   watchingSunset: boolean;
   updatedAt: number;
   interiorPlaceId?: string | null;
+  vehicles?: SimVehicle[];
+  ridingIn?: SimVehicleRide | null;
+};
+
+export type SimVehicle = {
+  itemId: string;
+  x: number;
+  z: number;
+  rotationY: number;
+  entered: boolean;
+};
+
+export type SimVehicleRide = {
+  ownerUsername: string;
+  vehicleId: string;
 };
 
 export type SimPlayer = SimPosition & {

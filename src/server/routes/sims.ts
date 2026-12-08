@@ -5,6 +5,8 @@ import {
   type SimHouse,
   type SimPlayer,
   type SimPosition,
+  type SimVehicle,
+  type SimVehicleRide,
   type SimPlayersResponse,
   type SimPositionResponse,
   type SimProfileResponse,
@@ -14,6 +16,7 @@ import {
 } from '../../shared/sims';
 import {
   GAME_DAY_LENGTH_MS,
+  TOWN_ITEMS,
   TOWN_PLACES,
   TOWN_WORLD_X_LIMIT,
   TOWN_WORLD_Z_MAX,
@@ -38,6 +41,7 @@ const HOUSE_ASSIGNMENTS_KEY = 'sims:houses:assignments';
 const HOUSE_SEQUENCE_KEY = 'sims:houses:sequence';
 const ROLE_ASSIGNMENTS_KEY = 'sims:roles:assignments';
 const WALLET_BALANCES_KEY = 'sims:currency:balances';
+const INVENTORY_KEY = 'sims:economy:inventory';
 
 type HouseAssignment = Pick<SimHouse, 'lot' | 'style'>;
 
@@ -70,7 +74,7 @@ function normalizeUsername(value: string | undefined): string | undefined {
 
 function errorResponse(
   c: Context,
-  status: 400 | 401 | 404 | 409 | 500,
+  status: 400 | 401 | 403 | 404 | 409 | 500,
   message: string
 ) {
   return c.json<ErrorResponse>({ status: 'error', message }, status);
@@ -223,7 +227,42 @@ function defaultPosition(username: string): SimPosition {
     watchingSunset: false,
     updatedAt: Date.now(),
     interiorPlaceId: null,
+    vehicles: [],
+    ridingIn: null,
   };
+}
+
+function isSimVehicle(value: unknown): value is SimVehicle {
+  return (
+    isRecord(value) &&
+    typeof value.itemId === 'string' &&
+    TOWN_ITEMS.some(
+      (item) => item.id === value.itemId && item.category === 'vehicle'
+    ) &&
+    typeof value.x === 'number' &&
+    Number.isFinite(value.x) &&
+    value.x >= -TOWN_WORLD_X_LIMIT &&
+    value.x <= TOWN_WORLD_X_LIMIT &&
+    typeof value.z === 'number' &&
+    Number.isFinite(value.z) &&
+    value.z >= TOWN_WORLD_Z_MIN &&
+    value.z <= TOWN_WORLD_Z_MAX &&
+    typeof value.rotationY === 'number' &&
+    Number.isFinite(value.rotationY) &&
+    typeof value.entered === 'boolean'
+  );
+}
+
+function isSimVehicleRide(value: unknown): value is SimVehicleRide {
+  return (
+    isRecord(value) &&
+    typeof value.ownerUsername === 'string' &&
+    normalizeUsername(value.ownerUsername) !== undefined &&
+    typeof value.vehicleId === 'string' &&
+    TOWN_ITEMS.some(
+      (item) => item.id === value.vehicleId && item.category === 'vehicle'
+    )
+  );
 }
 
 function isSimPosition(value: unknown): value is SimPosition {
@@ -246,7 +285,15 @@ function isSimPosition(value: unknown): value is SimPosition {
     (value.interiorPlaceId === undefined ||
       value.interiorPlaceId === null ||
       (interiorPlace !== undefined &&
-        isTownPlaceAccessiblePosition(value.x, value.z, interiorPlace)))
+        isTownPlaceAccessiblePosition(value.x, value.z, interiorPlace))) &&
+    (value.vehicles === undefined ||
+      (Array.isArray(value.vehicles) &&
+        value.vehicles.every(isSimVehicle) &&
+        new Set(value.vehicles.map((vehicle) => vehicle.itemId)).size ===
+          value.vehicles.length)) &&
+    (value.ridingIn === undefined ||
+      value.ridingIn === null ||
+      isSimVehicleRide(value.ridingIn))
   );
 }
 
@@ -281,7 +328,12 @@ async function readPlayer(
   if (!isSimPosition(value)) {
     throw new Error(`Stored Sim position for ${username} is invalid.`);
   }
-  const player = { ...value, updatedAt: Date.now() };
+  const player = {
+    ...value,
+    updatedAt: Date.now(),
+    vehicles: value.vehicles ?? [],
+    ridingIn: value.ridingIn ?? null,
+  };
   await writePlayer(postId, player);
   return player;
 }
@@ -293,7 +345,7 @@ sims.get('/players', async (c) => {
   if (!username) return errorResponse(c, 401, 'Sign in to enter the town.');
 
   try {
-    await readPlayer(postId, username);
+    const ownPosition = await readPlayer(postId, username);
     const entries = await redis.zRange(presenceKey(postId), 0, -1);
     const activeSince = Date.now() - PRESENCE_WINDOW_MS;
     const stalePlayers = entries
@@ -314,6 +366,18 @@ sims.get('/players', async (c) => {
       if (usernames.length >= MAX_VISIBLE_PLAYERS) usernames.shift();
       usernames.push(username);
     }
+    const activeUsernames = new Set(activePlayers.map((entry) => entry.member));
+    if (
+      ownPosition.ridingIn &&
+      activeUsernames.has(ownPosition.ridingIn.ownerUsername) &&
+      !usernames.includes(ownPosition.ridingIn.ownerUsername)
+    ) {
+      if (usernames.length >= MAX_VISIBLE_PLAYERS) {
+        const removableIndex = usernames.findIndex((player) => player !== username);
+        if (removableIndex >= 0) usernames.splice(removableIndex, 1);
+      }
+      usernames.push(ownPosition.ridingIn.ownerUsername);
+    }
     const [storedPlayers, storedRoles] = await Promise.all([
       redis.hMGet(positionKey(postId), usernames),
       redis.hMGet(ROLE_ASSIGNMENTS_KEY, usernames),
@@ -328,6 +392,8 @@ sims.get('/players', async (c) => {
       }
       players.push({
         ...value,
+        vehicles: value.vehicles ?? [],
+        ridingIn: value.ridingIn ?? null,
         role: parseSimRole(storedRoles[index], value.username),
       });
     }
@@ -428,24 +494,151 @@ sims.post('/position', async (c) => {
   if (typeof body.interiorPlaceId === 'string' && !interiorPlace) {
     return errorResponse(c, 400, 'Choose a valid building interior.');
   }
-  const player: SimPosition = {
-    username,
-    x: Math.max(-TOWN_WORLD_X_LIMIT, Math.min(TOWN_WORLD_X_LIMIT, body.x)),
-    z: Math.max(TOWN_WORLD_Z_MIN, Math.min(TOWN_WORLD_Z_MAX, body.z)),
-    rotationY: Math.atan2(Math.sin(body.rotationY), Math.cos(body.rotationY)),
-    watchingSunset: body.watchingSunset,
-    updatedAt: Date.now(),
-    interiorPlaceId: interiorPlace?.id ?? null,
-  };
-  if (
-    (interiorPlace &&
-      !isTownPlaceAccessiblePosition(player.x, player.z, interiorPlace)) ||
-    (!interiorPlace && isTownBuildingBlocked(player.x, player.z))
-  ) {
-    return errorResponse(c, 409, 'Your Sim cannot walk through a building.');
+  const requestedVehicles =
+    body.vehicles === undefined
+      ? undefined
+      : Array.isArray(body.vehicles) &&
+          body.vehicles.every(isSimVehicle) &&
+          new Set(body.vehicles.map((vehicle) => vehicle.itemId)).size ===
+            body.vehicles.length
+        ? body.vehicles
+        : null;
+  if (requestedVehicles === null) {
+    return errorResponse(c, 400, 'Send valid personal vehicle data.');
   }
+  if (
+    body.ridingIn !== undefined &&
+    body.ridingIn !== null &&
+    !isSimVehicleRide(body.ridingIn)
+  ) {
+    return errorResponse(c, 400, 'Send a valid passenger ride.');
+  }
+  const requestedRide =
+    body.ridingIn === undefined
+      ? undefined
+      : body.ridingIn === null
+        ? null
+        : isSimVehicleRide(body.ridingIn)
+          ? body.ridingIn
+          : null;
 
   try {
+    const storedPosition = await redis.hGet(positionKey(postId), username);
+    let existingPosition: SimPosition | undefined;
+    if (storedPosition) {
+      const value: unknown = JSON.parse(storedPosition);
+      if (!isSimPosition(value)) {
+        throw new Error(`Stored Sim position for ${username} is invalid.`);
+      }
+      existingPosition = value;
+    }
+
+    const vehicles: SimVehicle[] =
+      requestedVehicles === undefined
+        ? existingPosition?.vehicles ?? []
+        : requestedVehicles;
+    const ridingIn: SimVehicleRide | null =
+      requestedRide === undefined
+        ? existingPosition?.ridingIn ?? null
+        : requestedRide === null
+          ? null
+          : {
+              ...requestedRide,
+              ownerUsername:
+                normalizeUsername(requestedRide.ownerUsername) ??
+                requestedRide.ownerUsername,
+            };
+    if (vehicles.some((vehicle) => vehicle.entered) && ridingIn) {
+      return errorResponse(c, 409, 'Passengers cannot drive another car.');
+    }
+    if (vehicles.length > 0) {
+      const ownedItemsJson = await redis.hGet(INVENTORY_KEY, username);
+      const ownedItems: unknown = ownedItemsJson
+        ? JSON.parse(ownedItemsJson)
+        : [];
+      if (
+        !Array.isArray(ownedItems) ||
+        !ownedItems.every((item) => typeof item === 'string')
+      ) {
+        throw new Error(`Stored vehicle inventory for ${username} is invalid.`);
+      }
+      if (vehicles.some((vehicle) => !ownedItems.includes(vehicle.itemId))) {
+        return errorResponse(c, 403, 'Only your cars can be registered here.');
+      }
+    }
+
+    let positionX = Math.max(
+      -TOWN_WORLD_X_LIMIT,
+      Math.min(TOWN_WORLD_X_LIMIT, body.x)
+    );
+    let positionZ = Math.max(
+      TOWN_WORLD_Z_MIN,
+      Math.min(TOWN_WORLD_Z_MAX, body.z)
+    );
+    let positionRotation = Math.atan2(
+      Math.sin(body.rotationY),
+      Math.cos(body.rotationY)
+    );
+
+    if (ridingIn) {
+      if (ridingIn.ownerUsername === username) {
+        return errorResponse(c, 400, 'You cannot ride in your own car.');
+      }
+      const ownerStored = await redis.hGet(
+        positionKey(postId),
+        ridingIn.ownerUsername
+      );
+      if (!ownerStored) {
+        return errorResponse(c, 409, 'That driver is no longer in this town.');
+      }
+      const ownerValue: unknown = JSON.parse(ownerStored);
+      if (!isSimPosition(ownerValue)) {
+        throw new Error(
+          `Stored Sim position for ${ridingIn.ownerUsername} is invalid.`
+        );
+      }
+      if (Date.now() - ownerValue.updatedAt > PRESENCE_WINDOW_MS) {
+        return errorResponse(c, 409, 'That driver is no longer in this town.');
+      }
+      const drivenVehicle = (ownerValue.vehicles ?? []).find(
+        (vehicle) =>
+          vehicle.itemId === ridingIn.vehicleId && vehicle.entered
+      );
+      if (!drivenVehicle) {
+        return errorResponse(c, 409, 'That car is not being driven right now.');
+      }
+      const alreadyRiding =
+        existingPosition?.ridingIn?.ownerUsername === ridingIn.ownerUsername &&
+        existingPosition.ridingIn.vehicleId === ridingIn.vehicleId;
+      if (
+        !alreadyRiding &&
+        Math.hypot(body.x - drivenVehicle.x, body.z - drivenVehicle.z) > 6
+      ) {
+        return errorResponse(c, 409, 'Move closer to the car before riding.');
+      }
+      positionX = drivenVehicle.x;
+      positionZ = drivenVehicle.z;
+      positionRotation = drivenVehicle.rotationY;
+    }
+
+    const player: SimPosition = {
+      username,
+      x: positionX,
+      z: positionZ,
+      rotationY: positionRotation,
+      watchingSunset: body.watchingSunset,
+      updatedAt: Date.now(),
+      interiorPlaceId: interiorPlace?.id ?? null,
+      vehicles,
+      ridingIn,
+    };
+    if (
+      (interiorPlace &&
+        !isTownPlaceAccessiblePosition(player.x, player.z, interiorPlace)) ||
+      (!interiorPlace && isTownBuildingBlocked(player.x, player.z))
+    ) {
+      return errorResponse(c, 409, 'Your Sim cannot walk through a building.');
+    }
     await getHouseAssignment(username);
     await writePlayer(postId, player);
     return c.json<SimPositionResponse>({ status: 'ok' });

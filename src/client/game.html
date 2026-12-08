@@ -35,6 +35,13 @@
       <span id="role-name"></span>
     </aside>
     <aside class="interior-status" id="interior-status" role="status" hidden></aside>
+    <aside
+      class="disaster-alert"
+      id="disaster-alert"
+      role="alert"
+      aria-live="assertive"
+      hidden
+    ></aside>
     <section
       class="role-selection"
       id="role-selection"
@@ -92,6 +99,12 @@
     >
       Enter this building
     </button>
+    <div class="vehicle-radio" id="vehicle-radio" hidden>
+      <button id="radio-toggle" type="button" aria-pressed="false">Radio: Off</button>
+      <button id="radio-next" type="button" aria-label="Select next radio song">
+        Next song
+      </button>
+    </div>
     <div
       class="sim-controls"
       id="movement-joystick"

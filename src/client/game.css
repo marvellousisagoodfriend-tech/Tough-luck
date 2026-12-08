@@ -176,6 +176,36 @@ body {
   text-align: left;
 }
 
+.disaster-alert {
+  position: fixed;
+  z-index: 25;
+  top: 18px;
+  left: 50%;
+  width: max-content;
+  max-width: min(520px, calc(100vw - 32px));
+  transform: translateX(-50%);
+  border: 2px solid rgba(255, 222, 130, 0.9);
+  border-radius: 14px;
+  background: rgba(91, 39, 26, 0.94);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.4);
+  color: #fff4d5;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.4;
+  padding: 12px 18px;
+  pointer-events: none;
+  text-align: center;
+}
+
+.disaster-alert[hidden] {
+  display: none;
+}
+
+.disaster-alert[data-phase="active"] {
+  border-color: #f2a574;
+  background: rgba(107, 40, 31, 0.96);
+}
+
 .role-status {
   position: fixed;
   z-index: 8;
@@ -423,6 +453,33 @@ body {
 
 .enter-building[hidden] {
   display: none;
+}
+
+.vehicle-radio {
+  position: fixed;
+  z-index: 15;
+  bottom: 212px;
+  left: 50%;
+  display: flex;
+  gap: 8px;
+  transform: translateX(-50%);
+}
+
+.vehicle-radio[hidden] {
+  display: none;
+}
+
+.vehicle-radio button {
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 999px;
+  background: rgba(35, 57, 72, 0.94);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+  color: #fff;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 750;
+  padding: 9px 14px;
+  pointer-events: auto;
 }
 
 .town-panel {
@@ -1125,6 +1182,12 @@ body {
     font-size: 11px;
   }
 
+  .disaster-alert {
+    top: 12px;
+    font-size: 12px;
+    padding: 10px 12px;
+  }
+
   .role-status {
     top: 162px;
     left: 12px;
@@ -1162,6 +1225,10 @@ body {
     bottom: 144px;
     font-size: 12px;
     padding: 10px 16px;
+  }
+
+  .vehicle-radio {
+    bottom: 192px;
   }
 
   .town-panel {

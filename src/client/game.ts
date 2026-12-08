@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { navigateTo } from '@devvit/web/client';
 import { createFarm } from './farm';
+import { NaturalDisasterAlerts } from './naturalDisasters';
+import { VehicleRadio } from './vehicleRadio';
 import {
   getHouseFacingRotation,
   getHouseWorldPosition,
@@ -17,6 +19,8 @@ import type {
   SimProfileResponse,
   SimRole,
   SimRoleResponse,
+  SimVehicle,
+  SimVehicleRide,
   SimWallet,
 } from '../shared/sims';
 import {
@@ -38,6 +42,7 @@ import {
   TECH_CLASS_REWARD,
   getDailyTownJobs,
   isTownBuildingBlocked,
+  isTownVehicleBlocked,
   isTownPlaceAccessiblePosition,
   isTownPlaceDoorwayPosition,
   isTownPlaceInteriorPosition,
@@ -78,6 +83,10 @@ const townTasksTitleElement = document.getElementById('town-tasks-title');
 const townToggleElement = document.getElementById('town-toggle');
 const townCloseElement = document.getElementById('town-close');
 const enterBuildingButtonElement = document.getElementById('enter-building');
+const disasterAlertElement = document.getElementById('disaster-alert');
+const vehicleRadioElement = document.getElementById('vehicle-radio');
+const radioToggleElement = document.getElementById('radio-toggle');
+const radioNextElement = document.getElementById('radio-next');
 if (!(titleElement instanceof HTMLHeadingElement) || !(canvas instanceof HTMLCanvasElement)) {
   throw new Error('The game view is missing required elements.');
 }
@@ -112,7 +121,11 @@ if (
   !(townTasksTitleElement instanceof HTMLHeadingElement) ||
   !(townToggleElement instanceof HTMLButtonElement) ||
   !(townCloseElement instanceof HTMLButtonElement) ||
-  !(enterBuildingButtonElement instanceof HTMLButtonElement)
+  !(enterBuildingButtonElement instanceof HTMLButtonElement) ||
+  !(disasterAlertElement instanceof HTMLElement) ||
+  !(vehicleRadioElement instanceof HTMLElement) ||
+  !(radioToggleElement instanceof HTMLButtonElement) ||
+  !(radioNextElement instanceof HTMLButtonElement)
 ) {
   throw new Error('The Sim controls are missing from the game view.');
 }
@@ -145,6 +158,12 @@ const townTasksTitle = townTasksTitleElement;
 const townToggle = townToggleElement;
 const townClose = townCloseElement;
 const enterBuildingButton = enterBuildingButtonElement;
+const disasterAlert = disasterAlertElement;
+const vehicleRadioPanel = vehicleRadioElement;
+const radioToggleButton = radioToggleElement;
+const radioNextButton = radioNextElement;
+const disasterAlerts = new NaturalDisasterAlerts(disasterAlert);
+const vehicleRadio = new VehicleRadio();
 
 type SimAvatar = {
   root: THREE.Group;
@@ -157,6 +176,8 @@ type SimAvatar = {
   watchingSunset: boolean;
   local: boolean;
   role: SimRole | null;
+  vehicles: SimVehicle[];
+  ridingIn: SimVehicleRide | null;
 };
 
 type HouseVisual = {
@@ -200,6 +221,17 @@ type TrafficVehicle = {
   root: THREE.Group;
   direction: -1 | 1;
   speed: number;
+  length: number;
+  width: number;
+  isBus: boolean;
+};
+
+type VehicleVisual = {
+  root: THREE.Group;
+  targetX: number;
+  targetZ: number;
+  targetRotation: number;
+  local: boolean;
 };
 
 type CloudVisual = {
@@ -492,7 +524,40 @@ function isSimPlayer(value: unknown): value is SimPlayer {
     (player.interiorPlaceId === undefined ||
       player.interiorPlaceId === null ||
       typeof player.interiorPlaceId === 'string') &&
+    (player.vehicles === undefined ||
+      (Array.isArray(player.vehicles) && player.vehicles.every(isSimVehicle))) &&
+    (player.ridingIn === undefined ||
+      player.ridingIn === null ||
+      isSimVehicleRide(player.ridingIn)) &&
     (player.role === null || isSimRole(player.role))
+  );
+}
+
+function isSimVehicle(value: unknown): value is SimVehicle {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.itemId === 'string' &&
+    TOWN_ITEMS.some(
+      (item) => item.id === value.itemId && item.category === 'vehicle'
+    ) &&
+    typeof value.x === 'number' &&
+    Number.isFinite(value.x) &&
+    typeof value.z === 'number' &&
+    Number.isFinite(value.z) &&
+    typeof value.rotationY === 'number' &&
+    Number.isFinite(value.rotationY) &&
+    typeof value.entered === 'boolean'
+  );
+}
+
+function isSimVehicleRide(value: unknown): value is SimVehicleRide {
+  return (
+    isRecord(value) &&
+    typeof value.ownerUsername === 'string' &&
+    typeof value.vehicleId === 'string' &&
+    TOWN_ITEMS.some(
+      (item) => item.id === value.vehicleId && item.category === 'vehicle'
+    )
   );
 }
 
@@ -961,7 +1026,7 @@ function createTownEnvironment(): TownEnvironment {
     }
 
     scene.add(root);
-    trafficVehicles.push({ root, direction, speed });
+    trafficVehicles.push({ root, direction, speed, length, width, isBus });
   }
 
   const trafficColors = [0x547f9d, 0xd5a64e, 0x7d9d69, 0x9d6d67, 0xeee7d6];
@@ -2461,6 +2526,8 @@ function createAvatar(
     watchingSunset: false,
     local,
     role,
+    vehicles: [],
+    ridingIn: null,
   };
 }
 
@@ -2480,6 +2547,7 @@ function disposeAvatar(avatar: SimAvatar): void {
 }
 
 const avatars = new Map<string, SimAvatar>();
+const vehicleVisuals = new Map<string, VehicleVisual>();
 const houses = new Map<string, HouseVisual>();
 const worldXLimit = TOWN_WORLD_X_LIMIT;
 const worldZMinimum = TOWN_WORLD_Z_MIN;
@@ -2497,6 +2565,8 @@ const houseWallBounds = [
 let selfUsername: string | undefined;
 let localX = 0;
 let localZ = 0;
+let localVehicles: SimVehicle[] = [];
+let localRide: SimVehicleRide | null = null;
 let localInteriorPlaceId: string | null = null;
 let localRotationY = 0;
 let localStateInitialized = false;
@@ -2597,11 +2667,44 @@ function isBlockedPosition(x: number, z: number): boolean {
   );
 }
 
+function getVehicleVisualKey(username: string, itemId: string): string {
+  return `${username.toLowerCase()}:${itemId}`;
+}
+
+function getVehicleFootprints(
+  ignoredKey?: string
+): Array<{ x: number; z: number; length: number; width: number }> {
+  const vehicles = townEnvironment.trafficVehicles.map((vehicle) => ({
+    x: vehicle.root.position.x,
+    z: vehicle.root.position.z,
+    length: vehicle.length,
+    width: vehicle.width,
+  }));
+  for (const [username, avatar] of avatars) {
+    const playerVehicles = avatar.local ? localVehicles : avatar.vehicles;
+    for (const vehicle of playerVehicles) {
+      if (getVehicleVisualKey(username, vehicle.itemId) === ignoredKey) continue;
+      vehicles.push({
+        x: vehicle.x,
+        z: vehicle.z,
+        length: 3.8,
+        width: 1.8,
+      });
+    }
+  }
+  return vehicles;
+}
+
+function isVehicleBlocked(x: number, z: number, ignoredKey?: string): boolean {
+  return isTownVehicleBlocked(x, z, getVehicleFootprints(ignoredKey));
+}
+
 function hasClearMovementPath(
   startX: number,
   startZ: number,
   endX: number,
-  endZ: number
+  endZ: number,
+  ignoredVehicleKey?: string
 ): boolean {
   const distance = Math.hypot(endX - startX, endZ - startZ);
   const steps = Math.max(1, Math.ceil(distance / 0.18));
@@ -2611,6 +2714,11 @@ function hasClearMovementPath(
       isBlockedPosition(
         THREE.MathUtils.lerp(startX, endX, progress),
         THREE.MathUtils.lerp(startZ, endZ, progress)
+      ) ||
+      isVehicleBlocked(
+        THREE.MathUtils.lerp(startX, endX, progress),
+        THREE.MathUtils.lerp(startZ, endZ, progress),
+        ignoredVehicleKey
       )
     ) {
       return false;
@@ -2723,7 +2831,211 @@ function updateInteriorStatus(): void {
   interiorStatus.textContent = `You walked into ${place.name}. ${details} Tap Leave building to exit.`;
 }
 
+function getLocalDrivenVehicle(): SimVehicle | undefined {
+  return localVehicles.find((vehicle) => vehicle.entered);
+}
+
+function findNearbyOwnedVehicle(): SimVehicle | undefined {
+  return localVehicles
+    .filter((vehicle) => !vehicle.entered)
+    .map((vehicle) => ({
+      vehicle,
+      distance: Math.hypot(vehicle.x - localX, vehicle.z - localZ),
+    }))
+    .filter(({ distance }) => distance <= 5)
+    .sort((left, right) => left.distance - right.distance)
+    .at(0)?.vehicle;
+}
+
+function findNearbyFriendVehicle():
+  | { ownerUsername: string; vehicle: SimVehicle }
+  | undefined {
+  for (const [ownerUsername, avatar] of avatars) {
+    if (avatar.local) continue;
+    const vehicle = avatar.vehicles.find(
+      (candidate) =>
+        candidate.entered &&
+        Math.hypot(candidate.x - localX, candidate.z - localZ) <= 5.5
+    );
+    if (vehicle) return { ownerUsername, vehicle };
+  }
+  return undefined;
+}
+
+function findVehicleParkingSpot(slot: number): { x: number; z: number } | undefined {
+  const directions = [
+    { x: 1, z: 0 },
+    { x: 0, z: 1 },
+    { x: -1, z: 0 },
+    { x: 0, z: -1 },
+    { x: 0.7, z: 0.7 },
+    { x: -0.7, z: 0.7 },
+    { x: -0.7, z: -0.7 },
+    { x: 0.7, z: -0.7 },
+  ];
+  for (const radius of [5, 8, 11, 14, 17]) {
+    for (let offset = 0; offset < directions.length; offset += 1) {
+      const direction = directions[(offset + slot) % directions.length];
+      if (!direction) continue;
+      const x = localX + direction.x * radius;
+      const z = localZ + direction.z * radius;
+      if (
+        x < -worldXLimit ||
+        x > worldXLimit ||
+        z < worldZMinimum ||
+        z > worldZMaximum ||
+        isTownBuildingBlocked(x, z) ||
+        Array.from(houses.values()).some((house) => isBlockedByHouse(x, z, house)) ||
+        isVehicleBlocked(x, z)
+      ) {
+        continue;
+      }
+      return { x, z };
+    }
+  }
+  return undefined;
+}
+
+function syncOwnedVehicles(): boolean {
+  if (!townAccount || !selfUsername || !localStateInitialized) return true;
+  const ownedVehicleIds = townAccount.ownedItems.filter((itemId) =>
+    TOWN_ITEMS.some((item) => item.id === itemId && item.category === 'vehicle')
+  );
+  const missingVehicles = ownedVehicleIds.filter(
+    (itemId) => !localVehicles.some((vehicle) => vehicle.itemId === itemId)
+  );
+  let addedVehicle = false;
+  for (const [index, itemId] of missingVehicles.entries()) {
+    const spot = findVehicleParkingSpot(index);
+    if (!spot) return false;
+    localVehicles = [
+      ...localVehicles,
+      {
+        itemId,
+        x: spot.x,
+        z: spot.z,
+        rotationY: 0,
+        entered: false,
+      },
+    ];
+    addedVehicle = true;
+  }
+  if (addedVehicle) markPositionDirty();
+  return true;
+}
+
+function findVehicleExitPosition(
+  vehicle: SimVehicle,
+  ignoredVehicleKey: string
+): { x: number; z: number } | undefined {
+  for (let index = 0; index < 8; index += 1) {
+    const angle = (index * Math.PI) / 4;
+    const x = vehicle.x + Math.cos(angle) * 3.2;
+    const z = vehicle.z + Math.sin(angle) * 3.2;
+    if (
+      x < -worldXLimit ||
+      x > worldXLimit ||
+      z < worldZMinimum ||
+      z > worldZMaximum ||
+      isTownBuildingBlocked(x, z) ||
+      Array.from(houses.values()).some((house) => isBlockedByHouse(x, z, house)) ||
+      isVehicleBlocked(x, z, ignoredVehicleKey)
+    ) {
+      continue;
+    }
+    return { x, z };
+  }
+  return undefined;
+}
+
+function enterOwnedVehicle(vehicle: SimVehicle): void {
+  localVehicles = localVehicles.map((candidate) =>
+    candidate.itemId === vehicle.itemId
+      ? { ...candidate, entered: true }
+      : { ...candidate, entered: false }
+  );
+  localRide = null;
+  localX = vehicle.x;
+  localZ = vehicle.z;
+  localRotationY = vehicle.rotationY;
+  localInteriorPlaceId = null;
+  markPositionDirty();
+  updateInteriorStatus();
+}
+
+function exitOwnedVehicle(): void {
+  const vehicle = getLocalDrivenVehicle();
+  if (!vehicle || !selfUsername) return;
+  const key = getVehicleVisualKey(selfUsername, vehicle.itemId);
+  const exitPosition = findVehicleExitPosition(vehicle, key);
+  if (!exitPosition) {
+    simStatus.textContent = 'There is no safe space beside the car to get out.';
+    return;
+  }
+  localVehicles = localVehicles.map((candidate) =>
+    candidate.itemId === vehicle.itemId
+      ? { ...candidate, entered: false }
+      : candidate
+  );
+  localX = exitPosition.x;
+  localZ = exitPosition.z;
+  localRotationY = vehicle.rotationY;
+  markPositionDirty();
+}
+
+function rideWithFriend(
+  ownerUsername: string,
+  vehicle: SimVehicle
+): void {
+  localRide = { ownerUsername, vehicleId: vehicle.itemId };
+  localX = vehicle.x;
+  localZ = vehicle.z;
+  localRotationY = vehicle.rotationY;
+  localInteriorPlaceId = null;
+  markPositionDirty();
+}
+
+function leaveFriendVehicle(): void {
+  if (!localRide) return;
+  const ownerAvatar = avatars.get(localRide.ownerUsername);
+  const vehicle = ownerAvatar?.vehicles.find(
+    (candidate) =>
+      candidate.itemId === localRide?.vehicleId && candidate.entered
+  );
+  if (!vehicle) {
+    localRide = null;
+    markPositionDirty();
+    return;
+  }
+  const key = getVehicleVisualKey(localRide.ownerUsername, vehicle.itemId);
+  const exitPosition = findVehicleExitPosition(vehicle, key);
+  if (!exitPosition) {
+    simStatus.textContent = 'There is no safe space beside the car to leave.';
+    return;
+  }
+  localRide = null;
+  localX = exitPosition.x;
+  localZ = exitPosition.z;
+  localRotationY = vehicle.rotationY;
+  markPositionDirty();
+}
+
 function updateEnterBuildingButton(): void {
+  if (localRide) {
+    const visible = canUseMovementControls();
+    enterBuildingButton.hidden = !visible;
+    enterBuildingButton.textContent = 'Leave car';
+    enterBuildingButton.setAttribute('aria-label', "Leave your friend's car");
+    return;
+  }
+  const drivenVehicle = getLocalDrivenVehicle();
+  if (drivenVehicle) {
+    const visible = canUseMovementControls();
+    enterBuildingButton.hidden = !visible;
+    enterBuildingButton.textContent = 'Exit car';
+    enterBuildingButton.setAttribute('aria-label', 'Exit your car');
+    return;
+  }
   if (localInteriorPlaceId) {
     const place = TOWN_PLACES.find(
       (candidate) => candidate.id === localInteriorPlaceId
@@ -2737,6 +3049,25 @@ function updateEnterBuildingButton(): void {
     );
     return;
   }
+  const ownedVehicle = findNearbyOwnedVehicle();
+  if (ownedVehicle) {
+    const visible = canUseMovementControls();
+    enterBuildingButton.hidden = !visible;
+    enterBuildingButton.textContent = 'Enter your car';
+    enterBuildingButton.setAttribute('aria-label', 'Enter your personal car');
+    return;
+  }
+  const friendVehicle = findNearbyFriendVehicle();
+  if (friendVehicle) {
+    const visible = canUseMovementControls();
+    enterBuildingButton.hidden = !visible;
+    enterBuildingButton.textContent = `Ride with ${friendVehicle.ownerUsername}`;
+    enterBuildingButton.setAttribute(
+      'aria-label',
+      `Ride in ${friendVehicle.ownerUsername}'s car`
+    );
+    return;
+  }
   const place = getNearbyTownPlace();
   const visible = place !== undefined && canUseMovementControls();
   enterBuildingButton.hidden = !visible;
@@ -2744,6 +3075,20 @@ function updateEnterBuildingButton(): void {
     enterBuildingButton.textContent = 'Enter this building';
     enterBuildingButton.setAttribute('aria-label', `Enter ${place.name}`);
   }
+}
+
+function updateVehicleRadioUI(): void {
+  const inVehicle = localRide !== null || getLocalDrivenVehicle() !== undefined;
+  vehicleRadioPanel.hidden = !inVehicle;
+  if (!inVehicle && vehicleRadio.playing) vehicleRadio.toggle();
+  radioToggleButton.textContent = vehicleRadio.playing
+    ? `Radio: ${vehicleRadio.trackName}`
+    : 'Radio: Off';
+  radioToggleButton.setAttribute(
+    'aria-pressed',
+    String(vehicleRadio.playing)
+  );
+  radioNextButton.textContent = `Next: ${vehicleRadio.nextTrackName}`;
 }
 
 function createTownButton(
@@ -3396,12 +3741,15 @@ async function loadTownAccount(): Promise<void> {
       throw new Error(message);
     }
     townAccount = payload;
+    const vehiclesReady = syncOwnedVehicles();
     updateTownWallet();
     if (townTasksSelected) renderTownTasks();
     else if (homeWorkSelected) renderHomeWorkDirectory();
     else if (selectedTownPlace) renderTownPlace(selectedTownPlace);
     if (!townTasksSelected) {
-      townStatus.textContent = 'Your account and services are ready.';
+      townStatus.textContent = vehiclesReady
+        ? 'Your account and services are ready.'
+        : 'Your car is saved. Move to an open road and reopen the town panel to park it.';
     }
   } catch (error) {
     townStatus.textContent =
@@ -3432,8 +3780,11 @@ async function performTownAction(
       throw new Error(message);
     }
     townAccount = payload.state;
+    const vehiclesReady = syncOwnedVehicles();
     updateTownWallet();
-    townStatus.textContent = payload.message;
+    townStatus.textContent = vehiclesReady
+      ? payload.message
+      : `${payload.message} Your car is saved, but there is no safe parking spot nearby.`;
     if (townTasksSelected) renderTownTasks();
     else if (homeWorkSelected) renderHomeWorkDirectory();
     else if (selectedTownPlace) renderTownPlace(selectedTownPlace);
@@ -3468,12 +3819,44 @@ townClose.addEventListener('click', () => {
   townToggle.setAttribute('aria-expanded', 'false');
 });
 enterBuildingButton.addEventListener('click', () => {
+  if (!canUseMovementControls()) return;
+  if (localRide) {
+    leaveFriendVehicle();
+    return;
+  }
+  if (getLocalDrivenVehicle()) {
+    exitOwnedVehicle();
+    return;
+  }
   if (localInteriorPlaceId && canUseMovementControls()) {
     leaveTownPlace();
     return;
   }
+  const ownedVehicle = findNearbyOwnedVehicle();
+  if (ownedVehicle) {
+    enterOwnedVehicle(ownedVehicle);
+    return;
+  }
+  const friendVehicle = findNearbyFriendVehicle();
+  if (friendVehicle) {
+    rideWithFriend(friendVehicle.ownerUsername, friendVehicle.vehicle);
+    return;
+  }
   const place = getNearbyTownPlace();
-  if (place && canUseMovementControls()) enterTownPlace(place);
+  if (place) enterTownPlace(place);
+});
+radioToggleButton.addEventListener('click', () => {
+  if (vehicleRadioPanel.hidden) return;
+  const started = vehicleRadio.toggle();
+  if (!started && !vehicleRadio.playing) {
+    simStatus.textContent = 'Audio is not available in this browser.';
+  }
+  updateVehicleRadioUI();
+});
+radioNextButton.addEventListener('click', () => {
+  if (vehicleRadioPanel.hidden) return;
+  vehicleRadio.nextTrack();
+  updateVehicleRadioUI();
 });
 renderTownDirectory();
 createCityMap();
@@ -3550,6 +3933,73 @@ function updateAvatarFromPlayer(
   avatar.targetRotation = watchingSunset
     ? Math.atan2(sun.position.x - player.x, sun.position.z - player.z)
     : player.rotationY;
+  avatar.vehicles = player.vehicles ?? [];
+  avatar.ridingIn = player.ridingIn ?? null;
+}
+
+function getVehicleVisual(username: string, vehicle: SimVehicle): VehicleVisual {
+  const key = getVehicleVisualKey(username, vehicle.itemId);
+  const existing = vehicleVisuals.get(key);
+  if (existing) return existing;
+
+  const template = townEnvironment.trafficVehicles.find(
+    (candidate) => !candidate.isBus
+  );
+  if (!template) throw new Error('A car model is unavailable for player vehicles.');
+  const root = template.root.clone(true);
+  root.position.set(vehicle.x, -12.35, vehicle.z);
+  root.rotation.y = vehicle.rotationY;
+  scene.add(root);
+  const visual = {
+    root,
+    targetX: vehicle.x,
+    targetZ: vehicle.z,
+    targetRotation: vehicle.rotationY,
+    local: username.toLowerCase() === selfUsername,
+  };
+  vehicleVisuals.set(key, visual);
+  return visual;
+}
+
+function updateAvatarVehicleVisuals(
+  username: string,
+  avatar: SimAvatar,
+  deltaSeconds: number
+): void {
+  const vehicles = avatar.local ? localVehicles : avatar.vehicles;
+  const activeKeys = new Set<string>();
+  for (const vehicle of vehicles) {
+    const key = getVehicleVisualKey(username, vehicle.itemId);
+    activeKeys.add(key);
+    const visual = getVehicleVisual(username, vehicle);
+    visual.targetX = vehicle.x;
+    visual.targetZ = vehicle.z;
+    visual.targetRotation = vehicle.rotationY;
+    const interpolation = visual.local ? 1 : 1 - Math.exp(-deltaSeconds * 9);
+    visual.root.position.x = THREE.MathUtils.lerp(
+      visual.root.position.x,
+      visual.targetX,
+      interpolation
+    );
+    visual.root.position.z = THREE.MathUtils.lerp(
+      visual.root.position.z,
+      visual.targetZ,
+      interpolation
+    );
+    const turn = Math.atan2(
+      Math.sin(visual.targetRotation - visual.root.rotation.y),
+      Math.cos(visual.targetRotation - visual.root.rotation.y)
+    );
+    visual.root.rotation.y += turn * Math.min(1, deltaSeconds * 9);
+  }
+
+  for (const [key, visual] of vehicleVisuals) {
+    if (!key.startsWith(`${username.toLowerCase()}:`) || activeKeys.has(key)) {
+      continue;
+    }
+    scene.remove(visual.root);
+    vehicleVisuals.delete(key);
+  }
 }
 
 async function refreshPlayers(): Promise<void> {
@@ -3595,6 +4045,11 @@ async function refreshPlayers(): Promise<void> {
         const homePosition = getHouseWorldPosition(ownHouse.lot);
         localX = homePosition.x;
         localZ = homePosition.z;
+        localVehicles = (player.vehicles ?? []).map((vehicle) => ({
+          ...vehicle,
+          entered: false,
+        }));
+        localRide = null;
         localInteriorPlaceId = null;
         localRotationY = 0;
         localWatchingSunset = false;
@@ -3604,6 +4059,8 @@ async function refreshPlayers(): Promise<void> {
       } else if (isLocal && !localStateInitialized) {
         localX = player.x;
         localZ = player.z;
+        localVehicles = player.vehicles ?? [];
+        localRide = player.ridingIn ?? null;
         localInteriorPlaceId =
           player.interiorPlaceId ??
           getTownPlaceAtInteriorPosition(player.x, player.z)?.id ??
@@ -3624,8 +4081,13 @@ async function refreshPlayers(): Promise<void> {
         avatar = createAvatar(username, isLocal, player.role);
         avatars.set(username, avatar);
       }
-      avatar.root.visible = isLocal || player.interiorPlaceId == null;
       if (isLocal) {
+        avatar.vehicles = localVehicles;
+        avatar.ridingIn = localRide;
+        avatar.root.visible =
+          localInteriorPlaceId === null &&
+          localRide === null &&
+          !localVehicles.some((vehicle) => vehicle.entered);
         if (avatar.watchingSunset !== localWatchingSunset) {
           avatar.watchingSunset = localWatchingSunset;
           updateNameLabel(avatar, username);
@@ -3635,6 +4097,10 @@ async function refreshPlayers(): Promise<void> {
         avatar.targetRotation = localRotationY;
       } else {
         updateAvatarFromPlayer(avatar, player, hour);
+        avatar.root.visible =
+          player.interiorPlaceId == null &&
+          player.ridingIn == null &&
+          !(player.vehicles ?? []).some((vehicle) => vehicle.entered);
       }
     }
 
@@ -3642,6 +4108,39 @@ async function refreshPlayers(): Promise<void> {
       if (activeUsernames.has(username)) continue;
       disposeAvatar(avatar);
       avatars.delete(username);
+      for (const [key, visual] of vehicleVisuals) {
+        if (!key.startsWith(`${username}:`)) continue;
+        scene.remove(visual.root);
+        vehicleVisuals.delete(key);
+      }
+    }
+
+    if (localRide) {
+      const owner = payload.players.find(
+        (player) => player.username.toLowerCase() === localRide?.ownerUsername
+      );
+      const driver = owner?.vehicles?.find(
+        (vehicle) => vehicle.itemId === localRide?.vehicleId && vehicle.entered
+      );
+      if (!driver) {
+        localRide = null;
+        localX = ownPlayer.x;
+        localZ = ownPlayer.z;
+        localRotationY = ownPlayer.rotationY;
+        markPositionDirty();
+        const localAvatar = avatars.get(selfUsername);
+        if (localAvatar) {
+          localAvatar.ridingIn = null;
+          localAvatar.root.visible = localInteriorPlaceId === null;
+        }
+      } else {
+        const moved =
+          Math.hypot(driver.x - localX, driver.z - localZ) > 0.05;
+        localX = driver.x;
+        localZ = driver.z;
+        localRotationY = driver.rotationY;
+        if (moved) markPositionDirty();
+      }
     }
 
     const activeHouseOwners = new Set<string>();
@@ -3666,6 +4165,7 @@ async function refreshPlayers(): Promise<void> {
     }
 
     updateInteriorStatus();
+    if (townAccount) syncOwnedVehicles();
     houseStatus.textContent = `Your home is ready · Lot ${ownHouse.lot}`;
     localHouseAssigned = true;
     simStatus.textContent = `${payload.players.length} ${
@@ -3814,11 +4314,26 @@ async function saveLocalPosition(): Promise<void> {
         rotationY: localRotationY,
         watchingSunset: localWatchingSunset,
         interiorPlaceId: localInteriorPlaceId,
+        vehicles: localVehicles,
+        ridingIn: localRide,
       }),
     });
     const payload: unknown = await response.json();
     if (!response.ok || !isSimPositionResponse(payload)) {
-      throw new Error(`Position update failed with status ${response.status}.`);
+      const message =
+        isRecord(payload) && typeof payload.message === 'string'
+          ? payload.message
+          : `Position update failed with status ${response.status}.`;
+      if (response.status === 409 && localRide) {
+        localRide = null;
+        const avatar = selfUsername ? avatars.get(selfUsername) : undefined;
+        if (avatar) avatar.ridingIn = null;
+        markPositionDirty();
+        simStatus.textContent = `Ride ended: ${message}`;
+        nextPositionRetryAt = Date.now() + 500;
+        return;
+      }
+      throw new Error(message);
     }
     if (savedRevision === positionRevision) positionDirty = false;
     simStatus.textContent = `${avatars.size} ${
@@ -3848,6 +4363,11 @@ function updateLocalMovement(deltaSeconds: number): void {
     return;
   }
   if (!selfUsername || !localStateInitialized) return;
+  if (localRide) {
+    movementKeys.clear();
+    resetMovementJoystick();
+    return;
+  }
 
   const up = movementKeys.has('w') || movementKeys.has('arrowup');
   const down = movementKeys.has('s') || movementKeys.has('arrowdown');
@@ -3861,11 +4381,8 @@ function updateLocalMovement(deltaSeconds: number): void {
   const intensity = Math.min(1, magnitude);
   moveX /= magnitude;
   moveZ /= magnitude;
-  const ownsCar = TOWN_ITEMS.some(
-    (item) =>
-      item.category === 'vehicle' && (townAccount?.ownedItems.includes(item.id) ?? false)
-  );
-  const speed = (ownsCar ? 13 : 5) * deltaSeconds * intensity;
+  const drivenVehicle = getLocalDrivenVehicle();
+  const speed = (drivenVehicle ? 13 : 5) * deltaSeconds * intensity;
   const nextX = THREE.MathUtils.clamp(localX + moveX * speed, -worldXLimit, worldXLimit);
   const nextZ = THREE.MathUtils.clamp(
     localZ + moveZ * speed,
@@ -3873,10 +4390,26 @@ function updateLocalMovement(deltaSeconds: number): void {
     worldZMaximum
   );
   if (nextX === localX && nextZ === localZ) return;
-  if (!hasClearMovementPath(localX, localZ, nextX, nextZ)) return;
+  const ignoredVehicleKey =
+    drivenVehicle && selfUsername
+      ? getVehicleVisualKey(selfUsername, drivenVehicle.itemId)
+      : undefined;
+  if (
+    !hasClearMovementPath(localX, localZ, nextX, nextZ, ignoredVehicleKey)
+  ) {
+    return;
+  }
 
   localX = nextX;
   localZ = nextZ;
+  if (drivenVehicle) {
+    const carRotation = Math.atan2(-moveZ, moveX);
+    localVehicles = localVehicles.map((vehicle) =>
+      vehicle.itemId === drivenVehicle.itemId
+        ? { ...vehicle, x: nextX, z: nextZ, rotationY: carRotation }
+        : vehicle
+    );
+  }
   const activeInterior = TOWN_PLACES.find(
     (place) => place.id === localInteriorPlaceId
   );
@@ -3908,6 +4441,12 @@ function updateAvatars(deltaSeconds: number): void {
       avatar.targetRotation = localWatchingSunset && sun.visible
         ? Math.atan2(sun.position.x - localX, sun.position.z - localZ)
         : localRotationY;
+      avatar.vehicles = localVehicles;
+      avatar.ridingIn = localRide;
+      avatar.root.visible =
+        localInteriorPlaceId === null &&
+        localRide === null &&
+        !localVehicles.some((vehicle) => vehicle.entered);
     }
 
     const previousX = avatar.root.position.x;
@@ -3941,6 +4480,7 @@ function updateAvatars(deltaSeconds: number): void {
         sun.position.z - localZ
       );
     }
+    updateAvatarVehicleVisuals(username, avatar, deltaSeconds);
   }
 
   for (const visual of townPlaceVisuals.values()) {
@@ -4212,6 +4752,10 @@ function updateWorld(): void {
   updateSun(hour, duskLevel);
   updateMoon(hour, nightLevel);
   updateWatchButton(hour);
+  disasterAlerts.update(
+    Date.now(),
+    localInteriorPlaceId !== null
+  );
   if (!isSunsetViewingTime(hour)) {
     for (const [username, avatar] of avatars) {
       if (avatar.local || !avatar.watchingSunset) continue;
@@ -4231,6 +4775,7 @@ function animate(): void {
   farmScene.update(deltaSeconds);
   updateLocalMovement(deltaSeconds);
   updateEnterBuildingButton();
+  updateVehicleRadioUI();
   updateAvatars(deltaSeconds);
   updateCamera(deltaSeconds);
   updateInteriorWorldVisibility();
